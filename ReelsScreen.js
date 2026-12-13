@@ -1,68 +1,88 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Pressable, FlatList, ScrollView, StyleSheet, useWindowDimensions, Modal, Share, Linking, Animated } from 'react-native';
 import { Text } from './Type';
-import { Fade, GoogleMaps, Icon, Shield, Solid, Sym } from './Icons';
+import { Fade, GoogleMaps, Icon, Solid, Sym } from './Icons';
 import * as Clipboard from 'expo-clipboard';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from './i18n';
 import { FILL, FULL, Pic } from './Art';
 import { fmt, listingTitle } from './data';
-import { C, Watermark } from './ui';
+import { C, SealBadge, Watermark } from './ui';
+import Guide, { SwipeHint, useGuide } from './Guide';
 import { DEFAULT_VIDEOS, DEFAULT_PHOTOS } from './ListingDetailScreen';
 import { useStore } from './store';
 import { SHARE_BASE } from './config';
 
 const LIKES = { '1': 126, '2': 98, '3': 54, '4': 31 };
-let hintShown = false; // show the swipe hints only the first time
 
 const mediaOf = (l) => [
   ...(l.videos || DEFAULT_VIDEOS).map((v) => ({ ...v, type: 'video' })),
   ...(l.photos || DEFAULT_PHOTOS).map((p) => ({ ...p, type: 'photo' })),
 ];
 
-// Thin white arrow of the swipe instructions.
-const TURN = { left: '0deg', up: '90deg', right: '180deg', down: '270deg' };
-const Arrow = ({ to, size = 22 }) => <Icon name="back" size={size} color={C.white} stroke={2.2} style={{ transform: [{ rotate: TURN[to] }] }} />;
-const HINT_H = 30; // height of the instruction under the thumbnails
+const clock = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
 
-// One slide. Real video plays (and loops) only while its page + slide are the visible ones; tap = pause / play.
-function Slide({ item, active, width, height }) {
+// One slide. A real video plays (and loops) only while its page + slide are the visible ones; tap = pause / play.
+// onPlayer gives its player to the progress bar.
+function Slide({ item, active, paused, width, height, onToggle, onPlayer }) {
   const { t } = useI18n();
-  const player = useVideoPlayer(item.type === 'video' ? item.src ?? null : null, (p) => { p.loop = true; });
-  const [paused, setPaused] = useState(false);
+  const real = item.type === 'video' && !!item.src;
+  const player = useVideoPlayer(real ? item.src : null, (p) => { p.loop = true; });
   useEffect(() => {
-    if (item.type !== 'video' || !item.src) return;
-    if (active) { player.muted = false; player.play(); setPaused(false); } else player.pause();
-  }, [active]);
-  const toggle = () => {
-    if (item.type !== 'video' || !item.src) return;
-    if (player.playing) { player.pause(); setPaused(true); } else { player.play(); setPaused(false); }
-  };
+    if (!real) return;
+    player.muted = false; // the phone's volume buttons are enough
+    if (active && !paused) player.play(); else player.pause();
+  }, [active, paused, player]);
+  useEffect(() => {
+    if (!real || !active) return undefined;
+    onPlayer({ player });
+    return () => onPlayer(null);
+  }, [active, player]);
   return (
-    <Pressable onPress={toggle} style={{ width, height, backgroundColor: '#161c17' }}>
-      {item.type === 'video' && item.src
+    <Pressable onPress={real ? onToggle : undefined} style={{ width, height, backgroundColor: '#161c17' }}>
+      {real
         ? <View style={FILL}><VideoView player={player} style={FULL} contentFit="cover" nativeControls={false} /></View>
         : <Pic image={item.image} room={item.room} art={item.art} style={FILL} />}
       {item.type === 'video' && !item.src && <Text style={s.soon}>{t('videoSoon')}</Text>}
-      {paused && <View style={s.pauseBtn} pointerEvents="none"><Sym n="play" size={24} color={C.white} /></View>}
+      {real && active && paused && <View style={s.pauseBtn} pointerEvents="none"><Sym n="play" size={24} color={C.white} /></View>}
     </Pressable>
   );
 }
 
-function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDetails, onClose, onInteract, hintH, hintV, onSeeFavs }) {
+// Pause · progress (tap to jump) · time.
+function VideoBar({ video, total, paused, onToggle }) {
+  const { t } = useI18n();
+  const [at, setAt] = useState({ cur: 0, dur: total || 0 });
+  const [w, setW] = useState(1);
+  useEffect(() => {
+    const read = () => { try { setAt({ cur: video.player.currentTime || 0, dur: video.player.duration || total || 0 }); } catch { /* the video was just closed */ } };
+    read();
+    const id = setInterval(read, 250);
+    return () => clearInterval(id);
+  }, [video, total]);
+  const part = at.dur ? Math.min(1, at.cur / at.dur) : 0;
+  const seek = (e) => { try { video.player.currentTime = Math.max(0, Math.min(1, e.nativeEvent.locationX / w)) * at.dur; } catch { /* closed */ } };
+  return (
+    <View style={s.vbar}>
+      <Pressable onPress={onToggle} hitSlop={10} accessibilityLabel={t(paused ? 'vbPlay' : 'vbPause')} style={{ width: 18, alignItems: 'center' }}><Sym n={paused ? 'play' : 'pause'} size={17} color={C.white} /></Pressable>
+      <Pressable onPress={seek} onLayout={(e) => setW(e.nativeEvent.layout.width || 1)} style={s.vtrack}>
+        <View style={s.vline} pointerEvents="none"><View style={[s.vfill, { width: `${part * 100}%` }]} /></View>
+      </Pressable>
+      <Text style={s.vtime}>{clock(at.cur)} / {clock(at.dur)}</Text>
+    </View>
+  );
+}
+
+function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDetails, onClose, onSeeFavs, onSwipe }) {
   const { t } = useI18n();
   const { isFav, toggleFav, isLiked, toggleLike } = useStore();
   const saved = isFav(l); // Favoris (bookmark) -> Mes favoris in the profile
   const liked = isLiked(l); // heart = like only
   const pop = useRef(new Animated.Value(1)).current;
   const popFav = useRef(new Animated.Value(1)).current;
-  const [railY, setRailY] = useState(height);
-  // The instructions fade away; the thumbnails and the buttons on the right then slide down into the free space.
-  const rowH = useRef(new Animated.Value(hintH ? HINT_H : 0)).current;
-  const colV = useRef(new Animated.Value(hintV ? 1 : 0)).current;
-  useEffect(() => { Animated.timing(rowH, { toValue: hintH ? HINT_H : 0, duration: 350, useNativeDriver: false }).start(); }, [hintH]);
-  useEffect(() => { Animated.timing(colV, { toValue: hintV ? 1 : 0, duration: 350, useNativeDriver: true }).start(); }, [hintV]);
+  const [paused, setPaused] = useState(false);
+  const [video, setVideo] = useState(null); // { player } of the video on screen
   const [favToast, setFavToast] = useState(false);
   const bounce = (v) => Animated.sequence([Animated.timing(v, { toValue: 1.4, duration: 150, useNativeDriver: true }), Animated.spring(v, { toValue: 1, friction: 4, useNativeDriver: true })]).start();
   const onLike = () => { toggleLike(l); if (!liked) bounce(pop); };
@@ -73,12 +93,14 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
   const insets = useSafeAreaInsets();
   const items = mediaOf(l);
   const [k, setK] = useState(0);
+  useEffect(() => { setPaused(false); }, [k, active]);
   const list = useRef(null);
   const thumbs = useRef(null);
   const goTo = (n) => {
+    onSwipe();
     const i = Math.max(0, Math.min(items.length - 1, n));
     list.current?.scrollToIndex({ index: i, animated: true });
-    setK(i); onInteract();
+    setK(i);
     thumbs.current?.scrollTo({ x: Math.max(0, i * 50 - width / 2 + 25), animated: true });
   };
   const cur = items[k];
@@ -96,13 +118,13 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
         ref={list} data={items} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
         keyExtractor={(_, i) => String(i)}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        onScrollBeginDrag={onInteract}
+        onScrollBeginDrag={onSwipe}
         onMomentumScrollEnd={(e) => {
           const i = Math.round(e.nativeEvent.contentOffset.x / width);
           setK(i);
           thumbs.current?.scrollTo({ x: Math.max(0, i * 50 - width / 2 + 25), animated: true });
         }}
-        renderItem={({ item, index }) => <Slide item={item} active={active && index === k} width={width} height={height} />}
+        renderItem={({ item, index }) => <Slide item={item} active={active && index === k} paused={paused} width={width} height={height} onToggle={() => setPaused((p) => !p)} onPlayer={setVideo} />}
       />
 
       {/* dark top and bottom so the white texts stay readable */}
@@ -111,7 +133,7 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
 
       {/* top: back + Vidéo|Photo pill + counter */}
       <View style={[s.top, { paddingTop: insets.top + 14 }]} pointerEvents="box-none">
-        <Pressable onPress={onClose} style={s.roundDark} hitSlop={10}><Sym n="left" size={26} color={C.white} /></Pressable>
+        <Pressable onPress={onClose} style={s.roundDark} hitSlop={10}><Icon name="back" size={22} color={C.white} stroke={2.2} /></Pressable>
         <View style={s.pill}>
           <View style={s.pillTag}><Text style={s.pillTagTxt}>{t(cur.type === 'video' ? 'rlVid' : 'rlPho')}</Text></View>
           <Text style={s.pillCount}>{k + 1} / {items.length}</Text>
@@ -121,18 +143,6 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
 
       {cur.type === 'video' && cur.src && <Watermark width={78} pos={{ top: insets.top + 24, right: 12 }} />}
 
-      {/* first visit only: how to reach the other homes */}
-      <Animated.View style={[s.hintCol, { top: insets.top + 60, opacity: colV, pointerEvents: 'none' }]} aria-hidden={!hintV}>
-        <Arrow to="up" /><Text style={s.hintTxt}>{t('rlUp')}</Text>
-        {/* only when there is enough room above the heart */}
-        {railY - insets.top > 275 && (
-          <>
-            <View style={s.hintDots}>{[0, 1, 2].map((i) => <View key={i} style={s.hintDot} />)}</View>
-            <Text style={s.hintTxt}>{t('rlDown')}</Text><Arrow to="down" />
-          </>
-        )}
-      </Animated.View>
-
       {favToast && (
         <View style={s.favToast} pointerEvents="box-none">
           <Text style={s.favToastTxt}>♥ {t('fvAdd')}</Text>
@@ -141,9 +151,9 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
       )}
 
       {/* right side: like / favourites / share */}
-      <Animated.View style={[s.rail, { bottom: Animated.add(rowH, insets.bottom + 246) }]} pointerEvents="box-none" onLayout={(e) => setRailY(e.nativeEvent.layout.y)}>
+      <View style={[s.rail, { bottom: insets.bottom + 284 }]} pointerEvents="box-none">
         <Pressable onPress={onLike} style={s.act} hitSlop={6}>
-          <Animated.View style={[s.icoShadow, { transform: [{ scale: pop }] }]}><Solid name="heart" size={34} outline={!liked} color={liked ? '#FF2D55' : C.white} /></Animated.View>
+          <Animated.View style={[s.icoShadow, { transform: [{ scale: pop }] }]}><Solid name="heart" size={34} color={liked ? '#FF2D55' : C.white} /></Animated.View>
           <Text style={s.actTxt}>{likeCount}</Text>
         </Pressable>
         <Pressable onPress={onSave} style={s.act} hitSlop={6}>
@@ -154,10 +164,12 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
           <Solid name="share" size={34} />
           <Text style={s.actTxt}>{t('rlShare')}</Text>
         </Pressable>
-      </Animated.View>
+      </View>
 
       {/* bottom: thumbs + info + CTA */}
       <View style={[s.bottom, { paddingBottom: insets.bottom + 16 }]} pointerEvents="box-none">
+        {/* the room stays reserved on photos, so nothing jumps while swiping */}
+        <View style={{ height: 34 }} pointerEvents="box-none">{video && <VideoBar video={video} total={cur.total} paused={paused} onToggle={() => setPaused((p) => !p)} />}</View>
         <ScrollView ref={thumbs} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 3, paddingBottom: 8, paddingHorizontal: 1 }}>
           {items.map((it, i) => (
             <Pressable key={i} onPress={() => goTo(i)} style={[s.thumb, i === k && s.thumbOn]}>
@@ -166,13 +178,7 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
             </Pressable>
           ))}
         </ScrollView>
-        <Animated.View style={[s.hintRow, { height: rowH, opacity: rowH.interpolate({ inputRange: [0, HINT_H], outputRange: [0, 1] }) }]} aria-hidden={!hintH}>
-          <Arrow to="left" size={19} /><Text style={[s.hintTxt, { flex: 1, fontWeight: '400', fontSize: Math.min(12, (width - 78) / 29) }]} numberOfLines={1} adjustsFontSizeToFit>{t('rlLr')}</Text><Arrow to="right" size={19} />
-        </Animated.View>
-        <View style={s.ver}>
-          <View style={s.verPill}><Text style={s.verTxt}>{t('verified')}</Text></View>
-          <View style={s.verSeal}><Shield size={30} /></View>
-        </View>
+        <SealBadge />
         {/* screen readers: previous / next home without swiping */}
         <Text
           style={s.title}
@@ -184,7 +190,7 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
         <Pressable onPress={() => open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.quartier}, Douala, Cameroun`)}`)} hitSlop={6} style={s.locRow} accessibilityRole="link">
           <GoogleMaps size={22} /><Text style={s.loc}>{l.quartier}, Douala</Text>
         </Pressable>
-        <Text style={s.price}>{fmt(l.price)} / {t('night')}</Text>
+        <Text style={s.price}>{fmt(l.price)}<Text style={{ fontWeight: '400' }}> / {t('night')}</Text></Text>
         <Pressable onPress={() => onDetails(l)} style={s.cta}>
           <Text style={s.ctaTxt}>{t('rlGo')}</Text>
           <Sym n="arrow" size={16} color={C.white} bold />
@@ -221,16 +227,18 @@ function Reel({ l, active, width, height, pageIdx, pageCount, onUp, onDown, onDe
 export default function ReelsScreen({ listings, startIndex = 0, onClose, onDetails, onSeeFavs }) {
   const { width, height } = useWindowDimensions();
   const [page, setPage] = useState(startIndex);
-  const [hint, setHint] = useState({ h: !hintShown, v: !hintShown });
+  const insets = useSafeAreaInsets();
+  const [guide, closeGuide] = useGuide();
+  const [swiped, setSwiped] = useState(false); // the short reminder leaves as soon as the person swipes
+  const onSwipe = useCallback(() => setSwiped(true), []);
   const outer = useRef(null);
   const { pushRecent } = useStore();
   useEffect(() => { if (listings[page]) pushRecent(listings[page]); }, [page]); // feeds "Récemment consultés" on Home
 
-  useEffect(() => { hintShown = true; const id = setTimeout(() => setHint({ h: false, v: false }), 8000); return () => clearTimeout(id); }, []);
   const go = useCallback((n) => {
     const i = Math.max(0, Math.min(listings.length - 1, n));
     outer.current?.scrollToIndex({ index: i, animated: true });
-    setPage(i); setHint((h) => ({ ...h, v: false }));
+    setPage(i);
   }, [listings.length]);
 
   return (
@@ -239,17 +247,20 @@ export default function ReelsScreen({ listings, startIndex = 0, onClose, onDetai
         ref={outer} data={listings} pagingEnabled showsVerticalScrollIndicator={false}
         keyExtractor={(l) => l.id} initialScrollIndex={startIndex}
         getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
-        onScrollBeginDrag={() => setHint((h) => ({ ...h, v: false }))}
+        onScrollBeginDrag={onSwipe}
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.y / height))}
         windowSize={3} initialNumToRender={1}
         renderItem={({ item, index }) => (
           <Reel
-            l={item} active={index === page} width={width} height={height} pageIdx={index} pageCount={listings.length}
+            l={item} active={index === page && guide === false} width={width} height={height} pageIdx={index} pageCount={listings.length}
             onUp={() => go(index - 1)} onDown={() => go(index + 1)}
-            onDetails={(x) => onDetails(x, index)} onClose={onClose} onSeeFavs={onSeeFavs} onInteract={() => setHint((h) => ({ ...h, h: false }))} hintH={hint.h} hintV={hint.v}
+            onDetails={(x) => onDetails(x, index)} onClose={onClose} onSeeFavs={onSeeFavs} onSwipe={onSwipe}
           />
         )}
       />
+      {/* first time ever: full guide. Every other time: a reminder of a few seconds, above the thumbnails */}
+      {guide && <Guide onClose={() => { setSwiped(true); closeGuide(); }} />}
+      {guide === false && <SwipeHint done={swiped} upDown={listings.length > 1} style={{ top: insets.top + 56, bottom: insets.bottom + 270 }} />}
     </View>
   );
 }
@@ -262,6 +273,11 @@ const s = StyleSheet.create({
   pillTagTxt: { fontSize: 13, fontWeight: '700', color: '#111' },
   pillCount: { fontSize: 13, fontWeight: '700', color: C.white },
   rail: { position: 'absolute', right: 10, alignItems: 'center', gap: 10, zIndex: 5 },
+  vbar: { height: 30, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  vtrack: { flex: 1, height: 30, justifyContent: 'center' },
+  vline: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.4)', overflow: 'hidden' },
+  vfill: { height: 3, borderRadius: 2, backgroundColor: C.white },
+  vtime: { color: C.white, fontSize: 12, fontVariant: ['tabular-nums'] },
   act: { alignItems: 'center', minWidth: 46, gap: 7, paddingVertical: 2 },
   favToast: { position: 'absolute', alignSelf: 'center', top: 70, zIndex: 20, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.82)', borderRadius: 22, paddingLeft: 16, paddingRight: 8, paddingVertical: 8 },
   favToastTxt: { color: C.white, fontSize: 13.5, fontWeight: '600' },
@@ -281,10 +297,6 @@ const s = StyleSheet.create({
   thumb: { width: 44, height: 44, borderRadius: 8, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)', backgroundColor: '#222' },
   thumbOn: { borderColor: C.green, boxShadow: '0px 0px 0px 2px #fff' },
   thumbPlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
-  ver: { alignSelf: 'flex-start', height: 30, justifyContent: 'center', marginTop: 1, marginBottom: 1 },
-  verPill: { height: 24, marginLeft: 14, paddingLeft: 20, paddingRight: 10, borderTopRightRadius: 11, borderBottomRightRadius: 11, backgroundColor: C.green, justifyContent: 'center' },
-  verTxt: { color: C.white, fontSize: 13, fontWeight: '700' },
-  verSeal: { position: 'absolute', left: 0, top: 0 },
   title: { color: C.white, fontSize: 18, fontWeight: '800', marginTop: 4 },
   locRow: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   loc: { color: '#E8EFE8', fontSize: 13.5 },
@@ -293,9 +305,4 @@ const s = StyleSheet.create({
   ctaTxt: { color: C.white, fontSize: 16, fontWeight: '800' },
   soon: { position: 'absolute', left: 0, right: 0, top: '46%', textAlign: 'center', color: C.white, fontSize: 13 },
   pauseBtn: { paddingLeft: 4, position: 'absolute', left: '50%', top: '44%', marginLeft: -32, width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 2, borderColor: C.white, alignItems: 'center', justifyContent: 'center' },
-  hintCol: { position: 'absolute', right: 8, width: 98, alignItems: 'center', gap: 4, zIndex: 4 },
-  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 2, overflow: 'hidden' },
-  hintTxt: { color: C.white, fontSize: 12, lineHeight: 15.5, fontWeight: '500', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 4 },
-  hintDots: { gap: 4, marginVertical: 5 },
-  hintDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: C.white },
 });

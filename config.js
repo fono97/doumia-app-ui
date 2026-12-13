@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 // Doumia settings. Replace with your real values.
-// WhatsApp support number: country code + number, digits only (no "+", no spaces). 237 = Cameroon.
-export const WHATSAPP_NUMBER = '237600000000';
+// WhatsApp support number: country code + number, digits only (no "+", no spaces). Country codes: 1 = USA, 237 = Cameroon.
+export const WHATSAPP_NUMBER = '15713763429';
 // Base address used for the links people share from the video feed (replace with your real website / deep link).
 export const SHARE_BASE = 'https://doumia.com/logement/';
 

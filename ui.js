@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Pressable, StyleSheet, Image, Animated, Easing, useWindowDimensions } from 'react-native';
 import { Text } from './Type';
-import { House, Icon, Sym, TodayIcon } from './Icons';
+import { House, Icon, Seal, Sym, TodayIcon } from './Icons';
 import { useI18n } from './i18n';
 import { FILL, Pic } from './Art';
 
@@ -103,6 +103,17 @@ export const Duration = ({ value, style }) => (
 export function VerifiedBadge({ style }) {
   const { t } = useI18n();
   return <View style={[s.badge, style]}><Sym n="check" size={11} color={C.greenDark} bold /><Text style={s.badgeTxt}>{t('verified')}</Text></View>;
+}
+
+// Green "Vérifié par Doumia" with the round seal: video feed and page of a home.
+export function SealBadge() {
+  const { t } = useI18n();
+  return (
+    <View style={s.seal}>
+      <View style={s.sealPill}><Text style={s.sealTxt}>{t('verified')}</Text></View>
+      <View style={{ position: 'absolute', left: 0, top: 0 }}><Seal size={27} /></View>
+    </View>
+  );
 }
 
 // One stacked row: Ville / Dates de séjour / Voyageurs
@@ -208,6 +219,9 @@ const s = StyleSheet.create({
   durTxt: { color: C.white, fontSize: 12, fontWeight: '600' },
   badge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.mint, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   badgeTxt: { color: C.greenDark, fontWeight: '700', fontSize: 11 },
+  seal: { alignSelf: 'flex-start', height: 27, justifyContent: 'center' },
+  sealPill: { height: 23, marginLeft: 13, paddingLeft: 19, paddingRight: 11, borderTopRightRadius: 12, borderBottomRightRadius: 12, backgroundColor: C.green, justifyContent: 'center' },
+  sealTxt: { color: C.white, fontSize: 13, fontWeight: '700' },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 10 },
   secTitle: { fontSize: 18, fontWeight: '800', color: C.ink, flexShrink: 1, paddingRight: 6 },
   seeAll: { color: C.green, fontSize: 14, fontWeight: '600' },
