@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Doumia",
+    "slug": "doumia",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.doumia.app"
+    },
+    "android": {
+      "package": "com.doumia.app"
+    },
+    "plugins": [
+      "expo-video",
+      "expo-status-bar"
+    ]
+  }
+}
