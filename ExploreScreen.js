@@ -9,6 +9,7 @@ import { useListings } from './listings';
 import { API_BASE, API_CITY } from './config';
 import { C, Duration, Header, HeartButton, PlayMark, SectionTitle, QuartierCard, TypeTiles, TYPE_ITEMS, TripRow, VerifiedBadge } from './ui';
 import { useStore } from './store';
+import { Loading, NoResults, Offline } from './States';
 import { useFilters, FilterSheet, matchListing, sortListings, activeCount, catActive } from './Filters';
 
 const Chip = ({ label, filled, active, badge, onPress }) => (
@@ -70,6 +71,7 @@ export default function ExploreScreen({ type, setType, onOpen, onQuartier, focus
   const tileValue = f.types.length === 1 ? f.types[0] : f.types.length > 1 ? '' : type;
   const openSheet = (sec) => { if (!f.types.length && type !== 'all') setF((p) => ({ ...p, types: [type] })); setSheet(sec); };
   const closeSheet = () => { setType(f.types.length === 1 ? f.types[0] : 'all'); setSheet(null); };
+  const waiting = !LISTINGS.length && (loading || !!error); // nothing received yet: loading, or the server cannot be reached
   const sortLabel = t({ rec: 'flS0', p1: 'flS1', p2: 'flS2', ar: 'flS3' }[f.sort]);
 
   return (
@@ -111,19 +113,19 @@ export default function ExploreScreen({ type, setType, onOpen, onQuartier, focus
           renderItem={({ item }) => <QuartierCard q={item} onPress={onQuartier} />}
         />
 
-        <View style={s.foundRow}>
+        {!waiting && <View style={s.foundRow}>
           <Text style={s.found}>{t('found', { n: found })}</Text>
           <Pressable onPress={() => openSheet('sort')} hitSlop={8} style={s.sort}>
             <Sym n="sort" size={13} color={C.greenDark} bold /><Text style={s.sortTxt}>{t('flSort')} : {sortLabel}</Text>
           </Pressable>
-        </View>
-        {!!error && (
+        </View>}
+        {!LISTINGS.length && (loading ? <Loading /> : !!error && <Offline error={error} onRetry={reload} />)}
+        {/* homes already on screen, but the last refresh failed */}
+        {!!error && !!LISTINGS.length && (
           <Pressable onPress={reload} style={s.demoBanner}>
             <Icon name="info" size={22} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.ink, fontSize: 13, fontWeight: '700' }}>{t('apiDemo')}</Text>
-              <Text style={{ color: C.ink, fontSize: 12 }} selectable>{error}</Text>
-              <Text style={{ color: C.muted, fontSize: 11 }} selectable>{`${API_BASE}/listings?page=0&size=10&city=${API_CITY}`}</Text>
             </View>
             <Text style={{ color: C.greenDark, fontWeight: '800' }}>{t('apiRetry')}</Text>
           </Pressable>
@@ -131,19 +133,13 @@ export default function ExploreScreen({ type, setType, onOpen, onQuartier, focus
         {__DEV__ && source === 'api' && !error && !loading && (
           <Text style={s.dbg} selectable>{`API ${status ?? '?'} · ${LISTINGS.length}/${total} · ${API_BASE}/listings?page=0&size=10&city=${API_CITY}`}</Text>
         )}
-        {loading && !list.length && <View style={s.loadRow}><ActivityIndicator color={C.green} /><Text style={{ color: C.muted }}>{t('apiLoading')}</Text></View>}
         <View style={{ gap: 12 }}>{list.map((l) => <ListingRow key={l.id} l={l} onOpen={(x) => onOpen?.(x, list)} />)}</View>
         {source === 'api' && !last && (
           <Pressable onPress={loadMore} style={s.moreBtn} disabled={more}>
             {more ? <ActivityIndicator color={C.green} /> : <Text style={s.moreTxt}>{t('apiMore')}</Text>}
           </Pressable>
         )}
-        {!list.length && !loading && !error && (
-          <View style={s.none}>
-            <Text style={{ color: C.muted, textAlign: 'center' }}>{t('flNone')}</Text>
-            <Pressable onPress={() => { reset(); setType('all'); }} style={s.noneBtn}><Text style={{ color: C.white, fontWeight: '700' }}>{t('flClearAll')}</Text></Pressable>
-          </View>
-        )}
+        {!list.length && !waiting && <NoResults onEdit={() => openSheet('all')} onAll={() => { reset(); setType('all'); }} />}
       </View>
       <FilterSheet visible={!!sheet} onClose={closeSheet} mode="explore" section={sheet} count={(ff) => LISTINGS.filter((l) => typeOk(l, ff) && matchListing(ff, l)).length} />
     </ScrollView>
@@ -153,7 +149,6 @@ export default function ExploreScreen({ type, setType, onOpen, onQuartier, focus
 const s = StyleSheet.create({
   dbg: { fontSize: 11, color: C.muted, backgroundColor: '#F1F3F1', borderRadius: 8, padding: 8, marginBottom: 10 },
   demoBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#FFF4D6', marginBottom: 10 },
-  loadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 24 },
   moreBtn: { height: 48, borderRadius: 12, borderWidth: 1.5, borderColor: C.green, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   moreTxt: { color: C.greenDark, fontWeight: '800', fontSize: 15 },
   h1: { fontSize: 28, fontWeight: '800', color: C.ink, marginTop: 4 },
@@ -166,8 +161,6 @@ const s = StyleSheet.create({
   chipTxt: { fontSize: 13, color: C.ink },
   chipBadge: { width: 18, height: 18, borderRadius: 9, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
   chipBadgeTxt: { fontSize: 11, fontWeight: '800', color: C.greenDark },
-  none: { alignItems: 'center', paddingVertical: 26, gap: 12 },
-  noneBtn: { height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
   go: { width: 30, height: 30, borderRadius: 15, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
   foundRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, marginBottom: 10 },
   found: { fontSize: 16, fontWeight: '800', color: C.ink, flexShrink: 1, paddingRight: 6 },

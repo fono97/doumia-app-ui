@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from './i18n';
 import { FILL, FULL, Pic } from './Art';
 import Shine from './Shine';
+import { SwipeHint } from './Guide';
 import { fmt } from './data';
 import { C, BrandMark, Watermark, Pulse } from './ui';
 
@@ -46,7 +47,6 @@ function VideoCard({ v, index, count, onLayout, h = 192 }) {
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [total, setTotal] = useState(v.total);
-  const [muted, setMuted] = useState(false);
   const [tw, setTw] = useState(1);
 
   useEffect(() => {
@@ -58,7 +58,6 @@ function VideoCard({ v, index, count, onLayout, h = 192 }) {
   }, [playing, src]);
   useEffect(() => { if (!src && cur >= total) { setPlaying(false); setCur(0); } }, [cur]);
   useEffect(() => { if (src) { playing ? player.play() : player.pause(); } }, [playing]);
-  useEffect(() => { if (src) player.muted = muted; }, [muted]);
   useEffect(() => {
     if (!src) return;
     const sub = player.addListener('playToEnd', () => setPlaying(false));
@@ -76,7 +75,7 @@ function VideoCard({ v, index, count, onLayout, h = 192 }) {
   return (
     <View style={[s.video, { height: h }]} onLayout={onLayout}>
       {src
-        ? <View style={FILL}><VideoView ref={ref} player={player} style={FULL} contentFit="cover" nativeControls={false} allowsFullscreen /></View>
+        ? <View style={FILL}><VideoView player={player} style={FULL} contentFit="cover" nativeControls={false} /></View>
         : <Pic image={v.image} room={v.room} art={v.art} style={FILL} />}
       {/* cover photo until the video is started */}
       {src && !showCtl && <Pic image={v.image} room={v.room} art={v.art} style={FILL} />}
@@ -102,12 +101,6 @@ function VideoCard({ v, index, count, onLayout, h = 192 }) {
             <View style={s.trackBg} />
             <View style={[s.trackFill, { width: `${pct}%` }]} />
             <View style={[s.knob, { left: `${pct}%` }]} />
-          </Pressable>
-          <Pressable onPress={() => setMuted(!muted)} hitSlop={8}>
-            <Text style={{ fontSize: 12 }}>{muted ? '🔇' : '🔊'}</Text>
-          </Pressable>
-          <Pressable onPress={() => ref.current?.enterFullscreen?.()} hitSlop={8}>
-            <Sym n="full" size={12} color={C.white} />
           </Pressable>
         </View>
       ) : (
@@ -141,7 +134,8 @@ export function Gallery({ photos, videos = [], start, onClose, onReserve, ready 
   const [i, setI] = useState(Math.min(start, items.length - 1));
   const [h, setH] = useState(0); // height left for the photo between the top bar and the thumbnails
   const list = useRef(null);
-  const go = (k) => { const n = Math.max(0, Math.min(items.length - 1, k)); list.current?.scrollToIndex({ index: n, animated: true }); setI(n); };
+  const [swiped, setSwiped] = useState(false); // the swipe reminder leaves as soon as it is understood
+  const go = (k) => { setSwiped(true); const n = Math.max(0, Math.min(items.length - 1, k)); list.current?.scrollToIndex({ index: n, animated: true }); setI(n); };
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top, paddingBottom: insets.bottom }}>
@@ -156,6 +150,7 @@ export function Gallery({ photos, videos = [], start, onClose, onReserve, ready 
               ref={list} data={items} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
               initialScrollIndex={i} keyExtractor={(_, k) => String(k)}
               getItemLayout={(_, k) => ({ length: width, offset: width * k, index: k })}
+              onScrollBeginDrag={() => setSwiped(true)}
               onMomentumScrollEnd={(e) => setI(Math.round(e.nativeEvent.contentOffset.x / width))}
               renderItem={({ item, index }) => (
                 <View style={{ width, height: h, justifyContent: 'center' }}>
@@ -168,6 +163,7 @@ export function Gallery({ photos, videos = [], start, onClose, onReserve, ready 
           )}
           <Pressable onPress={() => go(i - 1)} style={[s.gNav, { left: 8 }]} hitSlop={10}><Sym n="left" size={20} color={C.white} bold /></Pressable>
           <Pressable onPress={() => go(i + 1)} style={[s.gNav, { right: 8 }]} hitSlop={10}><Sym n="right" size={20} color={C.white} bold /></Pressable>
+          {items.length > 1 && <SwipeHint done={swiped} />}
         </View>
         <FlatList horizontal data={items} keyExtractor={(_, k) => 't' + k} showsHorizontalScrollIndicator={false}
           style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}
@@ -178,7 +174,6 @@ export function Gallery({ photos, videos = [], start, onClose, onReserve, ready 
             </Pressable>
           )}
         />
-        <Text style={s.gHint}>{t('resVideoHint')}</Text>
         {/* reserve straight from the video / photo, no need to close the viewer first */}
         {onReserve && <View style={s.gBook}><BookButton ready={ready} onPress={() => { onClose(); onReserve(); }} /></View>}
       </View>
@@ -354,7 +349,6 @@ const s = StyleSheet.create({
   gTh: { width: 54, height: 54, borderRadius: 9, overflow: 'hidden', borderWidth: 2, borderColor: 'transparent', opacity: 0.6, backgroundColor: '#222' },
   gThOn: { borderColor: C.white, opacity: 1 },
   gThPlay: { position: 'absolute', left: '50%', top: '50%', marginLeft: -10, marginTop: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', paddingLeft: 1 },
-  gHint: { textAlign: 'center', fontSize: 12.5, color: '#BBB', paddingBottom: 18 },
   gBook: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 14 },
   book: { backgroundColor: C.green, paddingHorizontal: 6, alignItems: 'center', overflow: 'hidden' },
   bookT: { color: C.white, fontSize: 18, fontWeight: '800', textAlign: 'center' },

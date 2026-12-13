@@ -7,6 +7,7 @@ import { FILL, Pic } from './Art';
 import { listingsOfQuartier, quartierCounts } from './data';
 import { C, BackButton } from './ui';
 import { ListingRow } from './ExploreScreen';
+import { NoResults } from './States';
 import { useFilters, FilterSheet, matchListing, sortListings, activeCount, catActive } from './Filters';
 
 export const MapButton = ({ onPress, style }) => {
@@ -93,12 +94,7 @@ export default function QuartierScreen({ quartier: q, onBack, onOpen }) {
 
         <View style={{ gap: 12 }}>
           {list.map((l) => <ListingRow key={l.id} l={l} onOpen={(x) => onOpen?.(x, list)} />)}
-          {!list.length && (
-            <View style={{ alignItems: 'center', paddingVertical: 24, gap: 12 }}>
-              <Text style={s.none}>{nActive ? t('flNone') : t('noneFound')}</Text>
-              {nActive > 0 && <Pressable onPress={reset} style={s.noneBtn}><Text style={{ color: C.white, fontWeight: '700' }}>{t('flClearAll')}</Text></Pressable>}
-            </View>
-          )}
+          {!list.length && <NoResults onEdit={() => setSheet('all')} onAll={() => { reset(); setText(''); setType('all'); }} />}
         </View>
       </View>
       <FilterSheet visible={!!sheet} onClose={() => setSheet(null)} mode="quartier" section={sheet} count={(ff) => all.filter((l) => typeOk(l) && matchListing(ff, l)).length} />
@@ -126,8 +122,6 @@ const s = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1, borderColor: C.line, backgroundColor: C.white },
   chipOn: { backgroundColor: C.green, borderColor: C.green },
   chipActive: { borderColor: C.green, backgroundColor: '#F1F9EE' },
-  noneBtn: { height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
   chipTxt: { fontSize: 13.5, color: C.ink },
   chipTxtOn: { color: C.white, fontWeight: '700' },
-  none: { textAlign: 'center', color: C.muted, paddingVertical: 30 },
 });

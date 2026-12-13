@@ -1,38 +1,49 @@
-import React, { useState } from 'react';
-import { View, ScrollView, Pressable, StyleSheet, Linking } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, ScrollView, Pressable, StyleSheet, Linking, Animated, Easing } from 'react-native';
 import { Text } from './Type';
 import { CardIcon, Icon, Solid, Sym } from './Icons';
 import { useI18n } from './i18n';
 import { fmt } from './data';
-import { C, BackButton, BrandMark } from './ui';
-import { rangeLabel } from './trip';
+import { C, BackButton, BrandMark, Pulse } from './ui';
+import Shine from './Shine';
+import { depositOf } from './trip';
 import { WHATSAPP_NUMBER } from './config';
 import { useAuth } from './auth';
 
 const openWhatsApp = (text) => Linking.openURL(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`).catch(() => {});
 
-// Payment methods: all "coming soon" for now. The WhatsApp button lets the customer finish with support.
+// Arrow that slides forward and comes back, to invite the tap.
+function MovingArrow() {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const step = (toValue) => Animated.timing(v, { toValue, duration: 550, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([step(1), step(0)]));
+    loop.start();
+    return () => loop.stop();
+  }, []);
+  return (
+    <Animated.View style={{ transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-3, 5] }) }] }}>
+      <Sym n="arrow" size={19} color={C.white} bold />
+    </Animated.View>
+  );
+}
+
+// Stay summary + booking request. Nothing is paid here: the payment methods are only announced ("coming soon").
+// The request stays "pending" until the Doumia team confirms it.
 export default function PaymentScreen({ listing: l, payload, onBack, onSubmit, onNeedAuth }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { user } = useAuth();
-  const [toast, setToast] = useState(false);
-  const soon = () => { setToast(true); setTimeout(() => setToast(false), 1800); };
-  const titleKey = l.type === 'apartment' ? 'aptIn' : l.type === 'studio' ? 'studioIn' : 'roomIn';
-  const title = l.sx != null && l.sx >= 0
-    ? `${t(l.type === 'apartment' ? 'titleApt' : l.type === 'studio' ? 'titleStudio' : 'titleRoom')} ${t('sx' + l.sx)}`
-    : t(titleKey, { q: l.quartier });
-  const dates = rangeLabel(payload.checkIn, payload.checkOut, lang);
-  const people = t(payload.guests === 1 ? 'payPeopleOne' : 'payPeople', { n: payload.guests });
+  const [open, setOpen] = useState(false); // payment methods: closed at first
+  const sent = useRef(false); // one request only, even if the button is tapped twice
+  const { deposit, balance } = depositOf(payload.total, l.price);
 
-  // deposit = 20 % of the total, at least one night (never more than the total)
-  const deposit = Math.min(payload.total, Math.max(Math.round(payload.total * 0.2), l.price));
-  const balance = payload.total - deposit;
-
-  const send = () => {
-    onSubmit?.({ ...payload, status: 'pending_payment', method: 'whatsapp_support' }); // <- save to your backend here
-    openWhatsApp(t('payMsg', { t: title, d: dates, n: payload.nights, g: people, p: fmt(payload.total), a: fmt(deposit) }));
+  // Sends the request; App then shows the confirmation page. { whatsapp: true } also opens WhatsApp.
+  const send = (opts) => {
+    if (sent.current) return;
+    sent.current = true;
+    onSubmit?.(payload, opts);
   };
-  // No account yet → create one first, then the same action runs (reservation saved + WhatsApp opens).
+  // No account yet → create one first, then the request is sent.
   const finish = () => { if (!user) onNeedAuth?.(send); else send(); };
 
   const methods = [
@@ -72,36 +83,36 @@ export default function PaymentScreen({ listing: l, payload, onBack, onSubmit, o
         </View>
 
         <View style={s.guar}>
-          <View style={{ marginTop: 2 }}><Icon name="calendar" size={30} color={C.greenDark} /></View>
+          <View style={{ marginTop: 2 }}><Icon name="calendarCheck" size={30} color={C.greenDark} /></View>
           <View style={{ flex: 1 }}>
             <Text style={[s.noteT, { fontSize: 16 }]}>{t('payGuaranteeT')}</Text>
             <Text style={s.noteB}>{t('payGuaranteeB')}</Text>
           </View>
         </View>
 
-        <Text style={s.h2}>{t('payChoose')}</Text>
-        {methods.map((m) => (
-          <Pressable key={m.k} onPress={soon} style={s.method}>
-            <View style={s.radio} />
-            {m.tile}
-            <View style={{ flex: 1 }}><Text style={s.mName}>{m.name}</Text><Text style={s.mSub}>{m.sub}</Text></View>
-            <View style={s.soonPill}><Text style={s.soonTxt}>{t('paySoon')}</Text></View>
+        <View style={s.methods}>
+          <Pressable onPress={() => setOpen(!open)} style={[s.mHead, open && s.mHeadOn]} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+            <View style={s.mIcon}><CardIcon color={C.green} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.mTitle}>{t('payChoose')}</Text>
+              <Text style={s.mHint}>{t(open ? 'payOpen' : 'payList')}</Text>
+            </View>
+            <View style={open && { transform: [{ rotate: '180deg' }] }}><Icon name="chevDown" size={26} stroke={2.2} color={open ? C.greenDark : C.ink} /></View>
           </Pressable>
-        ))}
+          {/* information only: these rows cannot be tapped */}
+          {open && methods.map((m, i) => (
+            <View key={m.k} style={[s.method, i > 0 && s.mLine]}>
+              {m.tile}
+              <View style={{ flex: 1 }}><Text style={s.mName}>{m.name}</Text><Text style={s.mSub}>{m.sub}</Text></View>
+              <View style={s.soonPill}><Text style={s.soonTxt}>{t('paySoon')}</Text></View>
+            </View>
+          ))}
+        </View>
 
         <View style={s.note}>
           <Icon name="info" size={26} color={C.greenDark} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.noteT}>{t('payNoteTitle')}</Text>
-            <Text style={s.noteB}>{t('payNote')}</Text>
-          </View>
+          <Text style={s.noteTxt}>{t('payNote')}</Text>
         </View>
-
-        <Pressable onPress={finish} style={s.wa}>
-          <Solid name="whatsapp" size={24} />
-          <View style={{ flexShrink: 1 }}><Text style={s.waTxt}>{t('payWA')}</Text><Text style={s.waSub}>{t('payWB')}</Text></View>
-          <Sym n="arrow" size={20} color={C.white} bold />
-        </Pressable>
 
         <View style={s.trust}>
           {[['shieldCheck', 'payT1'], ['assist', 'payT2'], ['bolt', 'payT3']].map(([ic, k], i) => (
@@ -112,7 +123,19 @@ export default function PaymentScreen({ listing: l, payload, onBack, onSubmit, o
         </View>
       </ScrollView>
 
-      {toast && <View style={s.toast} pointerEvents="none"><Text style={{ color: C.white, fontSize: 13 }}>{t('paySoon')}</Text></View>}
+      {/* always visible: outside the ScrollView, so nothing can hide behind it. App.js adds the safe area below. */}
+      <View style={s.foot}>
+        <View style={s.footRow}><Text style={s.footL}>{t('payDeposit')}</Text><Text style={s.footV}>{fmt(deposit)}</Text></View>
+        <Pulse><Pressable onPress={finish} style={({ pressed }) => [s.wa, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <Solid name="whatsapp" size={32} />
+          <View style={{ flexShrink: 1 }}>
+            <Text style={s.waTxt}>{t('cfSend')}</Text>
+            <Text style={s.waSub}>{t('cfSendSub')}</Text>
+          </View>
+          <MovingArrow />
+          <Shine />
+        </Pressable></Pulse>
+      </View>
     </View>
   );
 }
@@ -135,22 +158,31 @@ const s = StyleSheet.create({
   guar: { flexDirection: 'row', gap: 12, backgroundColor: '#FFF6E3', borderRadius: 14, padding: 12, marginTop: 10 },
   totalL: { fontSize: 15.5, fontWeight: '800', color: C.ink },
   totalV: { fontSize: 17, fontWeight: '800', color: C.greenDark },
-  h2: { fontSize: 18, fontWeight: '800', color: C.ink, marginTop: 16, marginBottom: 8 },
-  method: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: C.line, borderRadius: 14, marginBottom: 8 },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#B8C0BA' },
+  methods: { borderWidth: 1, borderColor: C.line, borderRadius: 14, marginTop: 10, overflow: 'hidden' },
+  mHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 12, paddingVertical: 9 },
+  mHeadOn: { backgroundColor: C.mint },
+  mIcon: { width: 38, alignItems: 'center' },
+  mTitle: { fontSize: 15.5, fontWeight: '800', color: C.ink },
+  mHint: { fontSize: 12.5, lineHeight: 16, color: C.ink, marginTop: 2 },
+  method: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, marginHorizontal: 12, paddingVertical: 8 },
+  mLine: { borderTopWidth: 1, borderTopColor: C.line },
   tile: { width: 46, height: 40, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   mName: { fontSize: 15, fontWeight: '700', color: C.ink },
   mSub: { fontSize: 11.5, color: C.muted, lineHeight: 14.5 },
   soonPill: { backgroundColor: '#FFF1D6', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5, maxWidth: 78 },
   soonTxt: { fontSize: 11.5, fontWeight: '700', color: '#8A5A00', textAlign: 'center', lineHeight: 13.5 },
-  note: { flexDirection: 'row', gap: 10, backgroundColor: '#F1F9EE', borderWidth: 1, borderColor: '#CFE4CA', borderRadius: 14, padding: 12, marginTop: 6 },
+  note: { flexDirection: 'row', gap: 10, backgroundColor: '#F1F9EE', borderWidth: 1, borderColor: '#CFE4CA', borderRadius: 14, padding: 12, marginTop: 10 },
   noteT: { fontSize: 15.5, fontWeight: '700', color: C.greenDark },
+  noteTxt: { flex: 1, fontSize: 13, lineHeight: 19, color: C.ink },
   noteB: { fontSize: 13, lineHeight: 19, color: C.ink, marginTop: 3 },
-  wa: { minHeight: 60, paddingVertical: 6, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.green, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, elevation: 3, shadowColor: C.green, shadowOpacity: 0.3, shadowRadius: 4, shadowOffset: { width: 0, height: 3 } },
-  waSub: { color: C.white, fontSize: 11.5, lineHeight: 14.5, fontWeight: '600', opacity: 0.92 },
-  waTxt: { color: C.white, fontSize: 14.5, lineHeight: 18, fontWeight: '800' },
+  foot: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.white },
+  footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 4, marginBottom: 8 },
+  footL: { flexShrink: 1, fontSize: 15, fontWeight: '800', color: C.ink },
+  footV: { fontSize: 18, fontWeight: '800', color: C.greenDark },
+  wa: { minHeight: 60, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.green, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, overflow: 'hidden' },
+  waTxt: { color: C.white, fontSize: 15.5, lineHeight: 20, fontWeight: '800' },
+  waSub: { color: C.white, fontSize: 12, lineHeight: 16, marginTop: 1 },
   trust: { flexDirection: 'row', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
   trustCell: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   trustTxt: { fontSize: 11, color: C.ink, textAlign: 'center' },
-  toast: { position: 'absolute', alignSelf: 'center', bottom: 90, backgroundColor: 'rgba(0,0,0,0.82)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14 },
 });

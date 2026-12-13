@@ -12,6 +12,7 @@ export const QUARTIERS = [
 export const LISTINGS = [
   {
     id: '1', type: 'apartment', quartier: 'Bonapriso', bed: 2, bath: 2, area: 85, extra: 'wifi', price: 45000, duration: '1:30', room: 'living',
+    eq: ['wifi', 'ac', 'gen', 'water', 'park', 'sec', 'kit', 'tv', 'hot', 'bal'], // equipment of this demo home
     image: require('./assets/living.jpg'), // real photo (cards + hero)
     videos: [
       { id: 'in', label: 'videoInside', src: require('./assets/interior.mp4'), image: require('./assets/living.jpg'), total: 75 },

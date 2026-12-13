@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { LISTINGS } from './data';
 
 // Favourites + reservations shared by every screen.
@@ -21,7 +21,13 @@ export function StoreProvider({ children }) {
     demo(3, '2026-11-20', '2026-11-25', 2, 'cancelled'),
   ]);
   const toggleFav = (l) => setFavs((m) => { const n = { ...m }; if (n[l.id]) delete n[l.id]; else n[l.id] = l; return n; });
-  const addReservation = (r) => setReservations((list) => [{ id: `r-${Date.now()}`, status: 'pending', ...r }, ...list]); // <- also save on your backend
+  // Saves the request and returns it. DEMO reference number: your backend must create the real one.
+  const nextRef = useRef(125);
+  const addReservation = (r) => {
+    const saved = { id: `r-${Date.now()}`, status: 'pending', ref: `DOU-${String(nextRef.current++).padStart(6, '0')}`, ...r };
+    setReservations((list) => [saved, ...list]); // <- also save on your backend
+    return saved;
+  };
   return (
     <Ctx.Provider value={{ likes, isLiked: (l) => !!likes[l.id], toggleLike, favs, isFav: (l) => !!favs[l.id], toggleFav, favList: Object.values(favs), reservations, addReservation, recent, pushRecent }}>
       {children}

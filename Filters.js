@@ -22,10 +22,14 @@ export const EQ = [
   ['tv', '📺', 'TV', 'TV', 0], ['bal', '🌇', 'Balcon', 'Balcony', 0], ['lift', '🛗', 'Ascenseur', 'Lift', 0],
 ]; // [id, emoji, fr, en, popular]
 
+// Line icon of each equipment on the page of a home.
+export const EQ_ICON = { wifi: 'wifi', ac: 'snow', gen: 'bolt', water: 'drop', hot: 'shower', park: 'car', sec: 'shieldCheck', kit: 'pot', tv: 'tv', bal: 'balcony', lift: 'lift' };
+
 // DEMO: equipment per listing is generated from the id. Replace with the real field from your backend.
 const hash = (id) => String(id).split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 997, 7);
 export function eqOf(l) {
   if (l.fromApi) return [l.hasWifi && 'wifi', l.hasAc && 'ac'].filter(Boolean); // real flags from the API
+  if (l.eq) return l.eq;
   const i = hash(l.id);
   const e = ['wifi'];
   if (l.extra === 'ac' || i % 2 === 0) e.push('ac');

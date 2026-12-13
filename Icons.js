@@ -21,6 +21,7 @@ const LINE = {
   chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.3A8 8 0 1 1 21 12z'],
   lock: [{ r: [5, 11, 14, 9, 2] }, 'M8 11V8a4 4 0 0 1 8 0v3'],
   calendar: [{ r: [3.5, 5, 17, 15, 2.5] }, 'M3.5 10h17M8 3v4M16 3v4'],
+  calendarCheck: [{ r: [3.5, 5, 17, 15, 2.5] }, 'M3.5 10h17M8 3v4M16 3v4', 'm9 14.8 2.2 2.2 4-4.2'],
   wifi: ['M2 9a15 15 0 0 1 20 0M5 12.5a10.5 10.5 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0', { c: [12, 19.5, 1] }],
   snow: ['M12 2v20M4.5 7l15 10M19.5 7l-15 10M9 4l3 2 3-2M9 20l3-2 3 2'],
   search: [{ c: [11, 11, 7] }, 'm20 20-4-4'],
@@ -48,6 +49,22 @@ const LINE = {
   phone: ['M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z'],
   info: [{ c: [12, 12, 9.5] }, 'M12 11v6M12 7.5v.1'],
   check: ['m5 12 5 5 9-10'],
+  drop: ['M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3z'],
+  car: ['m4 12 1.9-5.3A1.8 1.8 0 0 1 7.6 5.5h8.8a1.8 1.8 0 0 1 1.7 1.2L20 12', { r: [3, 12, 18, 5.5, 1.5] }, 'M5.5 17.5v2M18.5 17.5v2M6.5 14.8H8M16 14.8h1.5'],
+  pot: ['M5 10h14v7a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17z', 'M3.5 10h17M2.5 13H5M19 13h2.5M7.5 7h9M12 7V5'],
+  tv: [{ r: [3, 5, 18, 12, 1.5] }, 'M8.5 20.5h7M12 17v3.5'],
+  shower: ['M5 21V6a3 3 0 0 1 6 0v1.5', 'M7 10.5a4 4 0 0 1 8 0z', 'M8 14v1.5M11 14v1.5M14 14v1.5M8 18v1.5M11 18v1.5M14 18v1.5'],
+  balcony: ['M6 12V5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 5v7M12 3.5V12M3 12h18M4 12v8.5h16V12M8 12v8.5M12 12v8.5M16 12v8.5'],
+  lift: [{ r: [4, 3, 16, 18, 2] }, 'm9 10.5 3-3 3 3M9 13.5l3 3 3-3'],
+  shareNodes: [{ c: [18, 5, 2.6] }, { c: [6, 12, 2.6] }, { c: [18, 19, 2.6] }, 'M8.3 10.7 15.7 6.3M8.3 13.3l7.4 4.4'],
+  image: [{ r: [2.5, 4, 19, 16, 2.5] }, { c: [8, 9.5, 1.6] }, 'm4 18 5.5-5.5 3.5 3.5 3-3 4.5 4.5'],
+  stack: [{ r: [3, 8.5, 14.5, 12, 2] }, 'M6 5.5h13A2 2 0 0 1 21 7.5v9', 'm8.8 11.5 4.5 3-4.5 3z'],
+  refresh: ['M20 12a8 8 0 1 1-2.4-5.7L20 8.5M20 4v4.5h-4.5'],
+  wifiOff: ['M2 9a15 15 0 0 1 20 0M5 12.5a10.5 10.5 0 0 1 12.5-1M8.5 16a5.5 5.5 0 0 1 4.5-1.5', { c: [12, 19.5, 1] }, 'm16.5 15.5 5 5M21.5 15.5l-5 5'],
+  clock: [{ c: [12, 12, 9] }, 'M12 7v5l3.5 2'],
+  coins: ['M4 7c0 1.7 3.1 3 7 3s7-1.3 7-3-3.1-3-7-3-7 1.3-7 3zM4 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M4 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5'],
+  deposit: [{ c: [12, 12, 9] }, 'M14.5 9.4c-.5-.8-1.4-1.3-2.5-1.3-1.4 0-2.5.8-2.5 2s1 1.6 2.5 1.9 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2-.5-2.5-1.3M12 6.5v11'],
+  layers: ['m12 3 9 4.5-9 4.5-9-4.5z', 'm3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5'],
 };
 
 export function Icon({ name, size = 15, color = '#111A12', stroke = 1.8, style }) {
@@ -79,11 +96,11 @@ export const Solid = ({ name, size = 24, height = size, color = '#fff', outline,
   </Svg>
 );
 
-// Green shield with a check mark ("Vérifié par Doumia" in the video feed).
-export const Shield = ({ size = 30, color = '#1B7F2A', edge = '#DDF5DF' }) => (
-  <Svg width={size} height={size} viewBox="1 1 22 22">
-    <Path d={SHIELD} fill={color} stroke={edge} strokeWidth="1.4" strokeLinejoin="round" />
-    <Path d="m8.3 12.1 2.6 2.6 4.9-5.3" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+// Round green seal with a wavy edge and a check mark ("Vérifié par Doumia").
+export const Seal = ({ size = 27, color = '#1B7F2A', edge = '#fff' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M12.00 1.90A2.93 2.93 0 0 1 17.05 3.25A2.93 2.93 0 0 1 20.75 6.95A2.93 2.93 0 0 1 22.10 12.00A2.93 2.93 0 0 1 20.75 17.05A2.93 2.93 0 0 1 17.05 20.75A2.93 2.93 0 0 1 12.00 22.10A2.93 2.93 0 0 1 6.95 20.75A2.93 2.93 0 0 1 3.25 17.05A2.93 2.93 0 0 1 1.90 12.00A2.93 2.93 0 0 1 3.25 6.95A2.93 2.93 0 0 1 6.95 3.25A2.93 2.93 0 0 1 12.00 1.90z" fill={color} stroke={edge} strokeWidth="1.5" strokeLinejoin="round" />
+    <Path d="m7.9 12.3 2.8 2.8 5.5-5.8" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
 

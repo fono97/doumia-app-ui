@@ -12,6 +12,7 @@ import ReservationScreen from './ReservationScreen';
 import ReelsScreen from './ReelsScreen';
 import QuartierScreen from './QuartierScreen';
 import PaymentScreen from './PaymentScreen';
+import ConfirmationScreen, { sendOnWhatsApp } from './ConfirmationScreen';
 import ReservationsScreen from './ReservationsScreen';
 import FavoritesScreen from './FavoritesScreen';
 import ProfileScreen from './ProfileScreen';
@@ -29,12 +30,13 @@ import { DatesScreen, GuestsScreen } from './TripScreens';
 import { blockedSet } from './trip';
 
 function Root() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState('home');
   const [type, setType] = useState('all');
   const [detail, setDetail] = useState(null); // opened listing
   const { addReservation } = useStore();
   const [payment, setPayment] = useState(null); // { listing, payload } payment page after a complete reservation
+  const [sent, setSent] = useState(null); // request just sent → confirmation page
   const [showQuartiers, setShowQuartiers] = useState(false); // "Voir tout" list of every neighbourhood
   const [quartier, setQuartier] = useState(null); // neighbourhood page (Bonapriso, Bali...)
   const [reels, setReels] = useState(null); // { list, index } TikTok-style feed opened from Explore
@@ -44,14 +46,21 @@ function Root() {
   const [trip, setTrip] = useState({ start: null, end: null, guests: 0 });
   const [flow, setFlow] = useState(null); // { step: 'dates' | 'guests', listing }
   // tapping the avatar in any header opens the Profile tab (closing whatever is on top)
-  nav.toProfile = () => { setBooking(null); setDetail(null); setFlow(null); setReels(null); setQuartier(null); setPayment(null); setShowQuartiers(false); setTab('profile'); };
+  nav.toProfile = () => { setBooking(null); setDetail(null); setFlow(null); setReels(null); setQuartier(null); setPayment(null); setSent(null); setShowQuartiers(false); setTab('profile'); };
+  const closeAll = (to) => { setSent(null); setPayment(null); setBooking(null); setDetail(null); setReels(null); setQuartier(null); setShowQuartiers(false); setTab(to); };
+  const submitRequest = ({ listing, payload }, opts) => {
+    const r = addReservation({ listing, checkIn: payload.checkIn, checkOut: payload.checkOut, guests: payload.guests });
+    setTrip({ start: null, end: null, guests: 0 }); // the next booking starts empty
+    setPayment(null); setBooking(null); setSent(r); // Back can never send the same request twice
+    if (opts?.whatsapp) sendOnWhatsApp(r, t, lang);
+  };
   const startFlow = (step, listing = null) => setFlow({ step, listing });
 
   useEffect(() => {
-    if (!detail && !booking && !flow && !reels && !quartier && !payment && !auth && !showQuartiers) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (auth) setAuth(null); else if (payment) setPayment(null); else if (flow) setFlow(null); else if (booking) setBooking(null); else if (detail) setDetail(null); else if (reels) setReels(null); else if (quartier) setQuartier(null); else setShowQuartiers(false); return true; });
+    if (!sent && !detail && !booking && !flow && !reels && !quartier && !payment && !auth && !showQuartiers) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (auth) setAuth(null); else if (sent) closeAll('explore'); else if (payment) setPayment(null); else if (flow) setFlow(null); else if (booking) setBooking(null); else if (detail) setDetail(null); else if (reels) setReels(null); else if (quartier) setQuartier(null); else setShowQuartiers(false); return true; });
     return () => sub.remove();
-  }, [detail, booking, flow, reels, quartier, payment, auth, showQuartiers]);
+  }, [sent, detail, booking, flow, reels, quartier, payment, auth, showQuartiers]);
 
   // Account creation / login. Opened from the payment page (before WhatsApp) or from the Profile tab.
   if (auth) {
@@ -63,8 +72,17 @@ function Root() {
           mode={auth.mode} onClose={close} listing={auth.listing}
           onDone={() => { const a = auth.after; close(); a?.(); }} // logged in → continue the reservation
           onExplore={() => { close(); setPayment(null); setBooking(null); setDetail(null); setTab('explore'); }}
-          onSupport={() => { const a = auth.after; close(); if (a) a(); else Linking.openURL(`https://wa.me/${WHATSAPP_NUMBER}`).catch(() => {}); }}
+          onSupport={() => { const a = auth.after; close(); if (a) a({ whatsapp: true }); else Linking.openURL(`https://wa.me/${WHATSAPP_NUMBER}`).catch(() => {}); }}
         />
+      </SafeAreaView>
+    );
+  }
+
+  if (sent) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.white }} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <ConfirmationScreen reservation={sent} onClose={() => closeAll('explore')} onMine={() => closeAll('bookings')} />
       </SafeAreaView>
     );
   }
@@ -73,7 +91,7 @@ function Root() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.white }} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <PaymentScreen listing={payment.listing} payload={payment.payload} onBack={() => setPayment(null)} onNeedAuth={(after) => setAuth({ mode: 'signup', after, listing: payment.listing })} onSubmit={(r) => addReservation({ listing: payment.listing, checkIn: r.checkIn, checkOut: r.checkOut, guests: r.guests })} />
+        <PaymentScreen listing={payment.listing} payload={payment.payload} onBack={() => setPayment(null)} onNeedAuth={(after) => setAuth({ mode: 'signup', after, listing: payment.listing })} onSubmit={(_, opts) => submitRequest(payment, opts)} />
       </SafeAreaView>
     );
   }
@@ -111,7 +129,6 @@ function Root() {
       <SafeAreaView style={{ flex: 1, backgroundColor: C.white }} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <ReservationScreen listing={booking} onBack={() => setBooking(null)} trip={trip} onFlow={startFlow} onPay={(payload) => setPayment({ listing: booking, payload })} />
-        <TabBar active="explore" onChange={(k) => { setBooking(null); setDetail(null); setReels(null); setTab(k); }} />
       </SafeAreaView>
     );
   }
